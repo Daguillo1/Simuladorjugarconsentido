@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Aprender con sentido — Simulador</title>
+  <!-- Chart.js CDN -->
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+  <style>
+    :root{
+      --bg:#f6fbff; --card:#ffffff; --accent:#3aa0ff; --accent-2:#ffd166; --good:#7ee787; --bad:#ff8b94; --muted:#6b7280;
+      --round:14px; --kid-font: 'Comic Sans MS', 'Baloo 2', Arial, sans-serif;
+    }
+    *{box-sizing:border-box}
+    body{font-family:var(--kid-font); background:linear-gradient(180deg,#eef7ff 0%, #fff 100%); margin:0; color:#0b2545}
+    .container{max-width:1100px;margin:18px auto;padding:18px}
+    header{display:flex;align-items:center;gap:16px}
+    h1{margin:0;font-size:1.8rem;color:var(--accent)}
+    .card{background:var(--card);border-radius:var(--round);padding:16px;box-shadow:0 6px 18px rgba(11,37,69,0.06)}
+    .center{display:flex;align-items:center;justify-content:center}
+    .start-screen{display:grid;gap:12px;max-width:520px;margin:18px auto}
+    input[type=text], select{width:100%;padding:10px;border-radius:10px;border:2px solid #e6eef8;font-size:1rem}
+    .btn{background:var(--accent);color:white;padding:10px 14px;border-radius:12px;border:none;font-weight:700;cursor:pointer}
+    .btn:disabled{opacity:0.5;cursor:not-allowed}
+    .map{display:flex;gap:12px;flex-wrap:wrap;margin-top:12px}
+    .mission-btn{flex:1 1 30%;min-width:150px;padding:12px;border-radius:12px;background:linear-gradient(180deg,#fff,#f7fbff);border:2px solid #e0f2ff;text-align:center;cursor:pointer}
+    .mission-btn.locked{opacity:0.45;cursor:not-allowed}
+    .progress{height:20px;background:#e6f3ff;border-radius:10px;overflow:hidden}
+    .progress > span{display:block;height:100%;background:linear-gradient(90deg,var(--accent),var(--accent-2));width:0%;transition:width 600ms ease}
+    .stars{font-size:1.2rem}
+    .questions{margin-top:12px}
+    .question{margin-bottom:12px;padding:10px;border-radius:10px;border:1px dashed #e6eef8}
+    .choices{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+    .choice{padding:8px;border-radius:8px;border:1px solid #e6eef8;background:#fbfeff;cursor:pointer}
+    .choice.correct{background:var(--good)}
+    .choice.wrong{background:var(--bad)}
+    .feedback{font-weight:700;margin-top:8px}
+    .footer-actions{display:flex;gap:8px;align-items:center;margin-top:12px}
+    .hidden{display:none}
+    .leaderboard{display:flex;gap:12px;align-items:flex-start}
+    .leaderboard .list{flex:1}
+    .podio{width:260px}
+    .podio .spot{padding:8px;border-radius:8px;margin-bottom:8px;text-align:center}
+    .first{background:linear-gradient(90deg,#ffd166,#ffb703)}
+    .second{background:linear-gradient(90deg,#c0f0ff,#90e0ff)}
+    .third{background:linear-gradient(90deg,#ffdede,#ffc9c9)}
+    .small{font-size:0.9rem;color:var(--muted)}
+    .avatar{width:48px;height:48px;border-radius:50%;background:#e6f3ff;display:inline-flex;align-items:center;justify-content:center;font-weight:800;color:var(--accent)}
+    .shine{animation:shine 1.6s infinite}
+    @keyframes shine{0%{transform:translateY(0)}50%{transform:translateY(-3px)}100%{transform:translateY(0)}}
+    /* responsive */
+    @media(max-width:720px){.map{flex-direction:column}.mission-btn{flex-basis:auto}}
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header>
+      <div class="avatar card center" style="width:64px;height:64px;border-radius:14px"><strong>🧭</strong></div>
+      <div>
+        <h1>Aprender con sentido</h1>
+        <div class="small">Simulador gamificado — 6 misiones (4° y 5°)</div>
+      </div>
+    </header>
+
+    <!-- START SCREEN -->
+    <section id="startScreen" class="card start-screen">
+      <label>Nombre del estudiante:
+        <input id="studentName" type="text" placeholder="Escribe tu nombre" />
+      </label>
+      <label>Curso:
+        <select id="studentCourse"><option value="4">4°</option><option value="5">5°</option></select>
+      </label>
+      <label>Elige tu avatar:
+        <div style="display:flex;gap:8px"><button class="btn" id="avatarBear">🐻 Oso</button><button class="btn" id="avatarRobot">🤖 Robot</button><button class="btn" id="avatarCat">🐱 Gato</button></div>
+      </label>
+      <div style="display:flex;gap:8px;align-items:center;justify-content:space-between">
+        <small class="small">Tus respuestas se guardarán en este equipo y puedes exportarlas a Excel.</small>
+        <button id="startBtn" class="btn">Comenzar la Aventura</button>
+      </div>
+    </section>
+
+    <!-- MAIN GAME AREA -->
+    <section id="gameArea" class="hidden">
+      <div class="card">
+        <div style="display:flex;gap:12px;align-items:center;justify-content:space-between">
+          <div>
+            <div><strong id="displayName"></strong> — Curso <span id="displayCourse"></span></div>
+            <div class="small">Estrellas: <span id="totalStars">0</span> ★</div>
+          </div>
+          <div style="width:55%">
+            <div class="small">Progreso global</div>
+            <div class="progress"><span id="progressBar"></span></div>
+          </div>
+        </div>
+
+        <div style="margin-top:12px" class="map" id="map"></div>
+      </div>
+
+      <div id="missionCard" class="card hidden">
+        <div style="display:flex;justify-content:space-between;align-items:center">
+          <h2 id="missionTitle">Misión</h2>
+          <div class="stars">Estrellas: <span id="missionStars">0</span> ★</div>
+        </div>
+        <p id="missionDescription" class="small"></p>
+
+        <div class="questions" id="questions"></div>
+
+        <div class="footer-actions">
+          <button id="finishMission" class="btn">Terminar misión</button>
+          <button id="cancelMission" class="btn" style="background:#ccc;color:#000">Volver al mapa</button>
+        </div>
+      </div>
+
+      <div class="card" style="margin-top:12px;display:flex;gap:12px;flex-wrap:wrap;align-items:flex-start">
+        <div style="flex:1">
+          <h3>Podio y clasificación</h3>
+          <div class="leaderboard">
+            <div class="list card" style="padding:12px">
+              <canvas id="barChart" height="120"></canvas>
+            </div>
+            <div class="podio card" style="padding:12px">
+              <div class="spot first" id="firstSpot">1° — --</div>
+              <div class="spot second" id="secondSpot">2° — --</div>
+              <div class="spot third" id="thirdSpot">3° — --</div>
+            </div>
+          </div>
+          <div style="margin-top:8px;display:flex;gap:8px">
+            <button id="exportCsv" class="btn">Exportar resultados a Excel (CSV)</button>
+            <button id="clearData" class="btn" style="background:#ff7b7b">Borrar datos</button>
+          </div>
+        </div>
+
+        <div style="width:320px">
+          <h3>Resumen por misión</h3>
+          <canvas id="radarChart" height="240"></canvas>
+        </div>
+      </div>
+    </section>
+
+    <!-- TEMPLATES / SCRIPTS -->
+
+    <script>
+      // ======= DATA STRUCTURE =======
+      const MISSIONS = [
+        {id:1, key:'circulatorio', title:'Isla del Corazón', desc:'Aprende sobre el corazón, arterias y la sangre', questions:[
+          {q:'¿Cuál es la función principal del corazón?', choices:['Producir comida','Bombear sangre','Ayudar a respirar'], a:1},
+          {q:'¿Las arterias llevan sangre...?', choices:['Hacia el corazón','Desde el corazón','No llevan sangre'], a:1},
+          {q:'¿Qué sangre es rica en oxígeno?', choices:['Desoxigenada','Oxigenada','Ambas'], a:1},
+        ]},
+        {id:2, key:'respiratorio', title:'Isla del Aliento', desc:'Pulmones, diafragma y cómo entra el oxígeno', questions:[
+          {q:'¿Dónde ocurre el intercambio de oxígeno?', choices:['Hígado','Pulmones','Estómago'], a:1},
+          {q:'¿Cuál es la función del diafragma?', choices:['Ayuda a respirar','Controla la digestión','Bombea sangre'], a:0},
+          {q:'¿Qué inhalamos para vivir?', choices:['Proteínas','Oxígeno','Bacterias'], a:1},
+        ]},
+        {id:3, key:'digestivo', title:'Isla del Estómago', desc:'De la boca al intestino: ¿qué pasa con la comida?', questions:[
+          {q:'¿Dónde empieza la digestión?', choices:['Boca','Estómago','Intestino'], a:0},
+          {q:'¿Cuál órgano absorbe la mayoría de los nutrientes?', choices:['Intestino delgado','Corazón','Pulmón'], a:0},
+          {q:'La comida baja por el...', choices:['Esófago','Uretra','Tráquea'], a:0},
+        ]},
+        {id:4, key:'nervioso', title:'Isla del Cerebro', desc:'Cerebro, nervios y reflejos rápidos', questions:[
+          {q:'¿Qué controla los movimientos del cuerpo?', choices:['Cerebro','Huesos','Piel'], a:0},
+          {q:'¿Cómo se llaman las células del sistema nervioso?', choices:['Neuronas','Fibroblastos','Glóbulos rojos'], a:0},
+          {q:'¿Qué es un reflejo?', choices:['Respuesta rápida','Juego','Enfermedad'], a:0},
+        ]},
+        {id:5, key:'esqueleto', title:'Isla Huesos y Músculos', desc:'Huesos, músculos y articulaciones', questions:[
+          {q:'¿Qué protege el cerebro?', choices:['Craneo','Costillas','Hígado'], a:0},
+          {q:'Los músculos sirven para...', choices:['Mover el cuerpo','Filtrar sangre','Respirar oxígeno'], a:0},
+          {q:'¿Qué une hueso con hueso?', choices:['Articulación','Músculo','Pulmón'], a:0},
+        ]},
+        {id:6, key:'inmune', title:'Isla Guardián', desc:'Sistema inmune y sentidos principales', questions:[
+          {q:'¿Qué hace el sistema inmune?', choices:['Protege el cuerpo','Hace la digestión','Produce oxígeno'], a:0},
+          {q:'¿Cuál es un sentido?', choices:['Vista','Vivir','Pensar'], a:0},
+          {q:'La piel es importante porque...', choices:['Nos protege','Nos hace digerir','Nos hace respirar'], a:0},
+        ]},
+      ];
+
+      // ======= STATE =======
+      let student = {name:'', course:'4', avatar:'🧸'};
+      let currentMissionIndex = null; // 0-based
+      let missionResults = {}; // key -> {correct: n, total: n, stars: n, points: n}
+
+      // persistent storage key
+      const STORAGE_KEY = 'simulador_results_v1';
+
+      // ======= DOM =======
+      const startScreen = document.getElementById('startScreen');
+      const gameArea = document.getElementById('gameArea');
+      const startBtn = document.getElementById('startBtn');
+      const nameInput = document.getElementById('studentName');
+      const courseSelect = document.getElementById('studentCourse');
+      const displayName = document.getElementById('displayName');
+      const displayCourse = document.getElementById('displayCourse');
+      const mapDiv = document.getElementById('map');
+      const missionCard = document.getElementById('missionCard');
+      const missionTitle = document.getElementById('missionTitle');
+      const missionDescription = document.getElementById('missionDescription');
+      const questionsDiv = document.getElementById('questions');
+      const finishMissionBtn = document.getElementById('finishMission');
+      const cancelMissionBtn = document.getElementById('cancelMission');
+      const progressBar = document.getElementById('progressBar');
+      const totalStarsEl = document.getElementById('totalStars');
+      const missionStarsEl = document.getElementById('missionStars');
+      const displayNameAvatarBtns = document.querySelectorAll('#avatarBear, #avatarRobot, #avatarCat');
+      const exportCsvBtn = document.getElementById('exportCsv');
+      const clearDataBtn = document.getElementById('clearData');
+
+      // charts
+      let barChart, radarChart;
+
+      // ======= INIT UI =======
+      function initMap(){
+        mapDiv.innerHTML = '';
+        MISSIONS.forEach((m,i)=>{
+          const btn = document.createElement('div');
+          btn.className = 'mission-btn card'+(i>0?' locked':'');
+          btn.dataset.index = i;
+          btn.innerHTML = `<strong>${m.title}</strong><div class="small">${m.desc}</div><div class="small" style="margin-top:8px">Mis preguntas: ${m.questions.length}</div>`;
+          btn.addEventListener('click', ()=> openMission(i));
+          mapDiv.appendChild(btn);
+        });
+        updateMapState();
+      }
+
+      function updateMapState(){
+        const completed = Object.keys(missionResults).length;
+        const buttons = mapDiv.querySelectorAll('.mission-btn');
+        buttons.forEach((btn, idx)=>{
+          if(idx <= completed) btn.classList.remove('locked'); else btn.classList.add('locked');
+        });
+        const percent = Math.round((completed / MISSIONS.length) * 100);
+        progressBar.style.width = percent + '%';
+        totalStarsEl.textContent = Object.values(missionResults).reduce((s,r)=>s+(r.stars||0),0);
+      }
+
+      // ======= START GAME =======
+      startBtn.addEventListener('click', ()=>{
+        const name = nameInput.value.trim();
+        if(!name){alert('Por favor escribe tu nombre'); return}
+        student.name = name; student.course = courseSelect.value;
+        displayName.textContent = name + ' ' + student.avatar; displayCourse.textContent = student.course;
+        startScreen.classList.add('hidden'); gameArea.classList.remove('hidden');
+        initMap(); loadCharts(); renderCharts();
+      });
+
+      // avatar buttons
+      document.getElementById('avatarBear').addEventListener('click', ()=>{student.avatar='🐻'; alert('Avatar: 🐻 seleccionado')});
+      document.getElementById('avatarRobot').addEventListener('click', ()=>{student.avatar='🤖'; alert('Avatar: 🤖 seleccionado')});
+      document.getElementById('avatarCat').addEventListener('click', ()=>{student.avatar='🐱'; alert('Avatar: 🐱 seleccionado')});
+
+      // ======= MISSION FLOW =======
+      function openMission(i){
+        const completed = Object.keys(missionResults).length;
+        if(i > completed){ alert('Primero completa las misiones anteriores.'); return }
+        currentMissionIndex = i;
+        const m = MISSIONS[i];
+        missionTitle.textContent = `${m.title}`;
+        missionDescription.textContent = m.desc;
+        missionCard.classList.remove('hidden');
+        questionsDiv.innerHTML = '';
+        m.questions.forEach((q, qi)=>{
+          const qDiv = document.createElement('div'); qDiv.className='question';
+          qDiv.innerHTML = `<div><strong>Pregunta ${qi+1}:</strong> ${q.q}</div>`;
+          const choicesDiv = document.createElement('div'); choicesDiv.className='choices';
+          q.choices.forEach((c, ci)=>{
+            const ch = document.createElement('div'); ch.className='choice'; ch.textContent = c; ch.dataset.correct = (ci===q.a); ch.addEventListener('click', ()=> handleChoice(ch, qDiv));
+            choicesDiv.appendChild(ch);
+          });
+          qDiv.appendChild(choicesDiv);
+          const fb = document.createElement('div'); fb.className='feedback'; qDiv.appendChild(fb);
+          questionsDiv.appendChild(qDiv);
+        });
+        // reset mission temporary
+        missionStarsEl.textContent = '0';
+      }
+
+      function handleChoice(choiceEl, qDiv){
+        if(choiceEl.classList.contains('answered')) return; // avoid double
+        const isCorrect = choiceEl.dataset.correct === 'true' || choiceEl.dataset.correct === 'True';
+        const feedback = qDiv.querySelector('.feedback');
+        if(isCorrect){
+          choiceEl.classList.add('correct','answered');
+          feedback.textContent = '😊 ¡Correcto!'; feedback.style.color = '#087f5b';
+        } else {
+          choiceEl.classList.add('wrong','answered');
+          feedback.textContent = '😢 No es correcto. ' + (getShortExplanation(qDiv) || 'Intenta la siguiente.'); feedback.style.color = '#c92a2a';
+        }
+        // mark all choices as disabled
+        const choices = qDiv.querySelectorAll('.choice');
+        choices.forEach(c=>c.classList.add('answered'));
+      }
+
+      function getShortExplanation(qDiv){
+        // very short fallback explanation: could be improved;
+        return '';
+      }
+
+      finishMissionBtn.addEventListener('click', ()=>{
+        if(currentMissionIndex===null) return;
+        const m = MISSIONS[currentMissionIndex];
+        const qDivs = questionsDiv.querySelectorAll('.question');
+        let correct=0, total=qDivs.length;
+        qDivs.forEach((qd, i)=>{
+          const chosen = qd.querySelector('.choice.answered.correct');
+          if(chosen) correct++;
+        });
+        const points = correct * 10;
+        const pct = Math.round((correct/total)*100);
+        const stars = pct>=90?3:(pct>=60?2:(pct>=30?1:0));
+        missionResults[m.key] = {correct,total,stars,points};
+        missionStarsEl.textContent = stars;
+        alert(`Misión completada: ${m.title}
+Aciertos: ${correct}/${total} — Estrellas: ${stars}`);
+        missionCard.classList.add('hidden');
+        updateMapState();
+        saveResultTemp();
+        renderCharts();
+      });
+
+      cancelMissionBtn.addEventListener('click', ()=>{missionCard.classList.add('hidden'); currentMissionIndex=null});
+
+      // ======= SAVE / EXPORT =======
+      function saveResultTemp(){
+        // Not final save to storage until user finishes all missions – but requirement said save date and allow Excel export per student.
+        // We'll keep interim in localStorage as draft for the student with timestamp.
+        const saved = loadAllResults();
+        // compute totals
+        const totalPoints = Object.values(missionResults).reduce((s,r)=>s+(r.points||0),0);
+        const totalPossible = MISSIONS.length * MISSIONS[0].questions.length * 10; // assuming equal
+        const pct = Math.round((totalPoints/totalPossible)*100);
+        const totalStars = Object.values(missionResults).reduce((s,r)=>s+(r.stars||0),0);
+        const date = (new Date()).toISOString().slice(0,10);
+        const row = {date, name:student.name, course:student.course, missionResults:JSON.parse(JSON.stringify(missionResults)), totalPoints, pct, totalStars};
+        // if same student & date exists, replace
+        const idx = saved.findIndex(r=>r.name===student.name && r.date===date && r.course===student.course);
+        if(idx>=0) saved[idx]=row; else saved.push(row);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+      }
+
+      function loadAllResults(){
+        try{ return JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); }catch(e){return []}
+      }
+
+      exportCsvBtn.addEventListener('click', ()=>{
+        const rows = loadAllResults();
+        if(rows.length===0){alert('No hay resultados para exportar.');return}
+        const headers = ['Fecha','Nombre','Curso'];
+        MISSIONS.forEach((m,i)=>{ headers.push(m.title + '_Aciertos'); headers.push(m.title + '_Total'); headers.push(m.title + '_Estrellas'); });
+        headers.push('Total_Puntos','%Aciertos','Estrellas_Totales');
+        const csv = [headers.join(',')];
+        rows.forEach(r=>{
+          const cells = [r.date, `"${r.name}"`, r.course];
+          MISSIONS.forEach(m=>{
+            const mr = r.missionResults[m.key]||{correct:0,total:m.questions.length,stars:0};
+            cells.push(mr.correct); cells.push(mr.total); cells.push(mr.stars);
+          });
+          cells.push(r.totalPoints); cells.push(r.pct); cells.push(r.totalStars);
+          csv.push(cells.join(','));
+        });
+        const blob = new Blob([csv.join('
+')], {type:'text/csv;charset=utf-8;'});
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a'); a.href=url; a.download = 'resultados_simulador.csv'; document.body.appendChild(a); a.click(); a.remove(); URL.revokeObjectURL(url);
+      });
+
+      clearDataBtn.addEventListener('click', ()=>{
+        if(confirm('Borrar todos los resultados guardados? Esta acción no se puede deshacer.')){localStorage.removeItem(STORAGE_KEY); renderCharts(); alert('Datos borrados')}
+      });
+
+      // ======= CHARTS & LEADERBOARD =======
+      function loadCharts(){
+        const bctx = document.getElementById('barChart').getContext('2d');
+        if(barChart) barChart.destroy();
+        barChart = new Chart(bctx, {type:'bar', data:{labels:[], datasets:[{label:'Puntos',data:[],backgroundColor:[]}]}, options:{indexAxis:'y',plugins:{legend:{display:false}},scales:{x:{beginAtZero:true}}}});
+
+        const rctx = document.getElementById('radarChart').getContext('2d');
+        if(radarChart) radarChart.destroy();
+        radarChart = new Chart(rctx, {type:'radar', data:{labels: MISSIONS.map(m=>m.title), datasets:[{label:'Promedio % por misión',data:[],fill:true}]}, options:{scale:{ticks:{beginAtZero:true,max:100}}}});
+      }
+
+      function renderCharts(){
+        const rows = loadAllResults();
+        // bar chart of latest attempt per student
+        const latestByName = {};
+        rows.forEach(r=>{ latestByName[r.name] = r });
+        const entries = Object.values(latestByName).sort((a,b)=>b.totalPoints - a.totalPoints);
+        const labels = entries.map(e=>e.name + ' ('+e.course+')');
+        const data = entries.map(e=>e.totalPoints);
+        const colors = entries.map((_,i)=> i===0? 'rgba(255,193,7,0.9)' : i===1? 'rgba(96,165,250,0.9)' : i===2? 'rgba(255,99,132,0.9)' : 'rgba(59,130,246,0.6)');
+        if(barChart){ barChart.data.labels = labels; barChart.data.datasets[0].data = data; barChart.data.datasets[0].backgroundColor = colors; barChart.update(); }
+
+        // podium
+        const first = entries[0]; const second = entries[1]; const third = entries[2];
+        document.getElementById('firstSpot').textContent = first? `1° — ${first.name} (${first.totalPoints} pts)` : '1° — --';
+        document.getElementById('secondSpot').textContent = second? `2° — ${second.name} (${second.totalPoints} pts)` : '2° — --';
+        document.getElementById('thirdSpot').textContent = third? `3° — ${third.name} (${third.totalPoints} pts)` : '3° — --';
+
+        // radar: average percent by mission across all saved
+        const avgPercByMission = MISSIONS.map(m=>{
+          const vals = rows.map(r=>{
+            const mr = (r.missionResults||{})[m.key];
+            if(!mr) return 0; const pct = Math.round((mr.correct/mr.total)*100); return pct;
+          });
+          const avg = vals.length? Math.round(vals.reduce((a,b)=>a+b,0)/vals.length) : 0; return avg;
+        });
+        if(radarChart){ radarChart.data.datasets[0].data = avgPercByMission; radarChart.update(); }
+      }
+
+      // ======= ONLOAD =======
+      (function(){ initMap(); loadCharts(); renderCharts(); })();
+
+    </script>
+  </div>
+</body>
+</html>
